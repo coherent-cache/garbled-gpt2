@@ -1,0 +1,6 @@
+metric,value,unit
+vector_length,128,elements
+rows_per_element,5.0,rows
+multiplicative_depth,3,levels
+estimated_gpt2_gelu_rows,184320,rows
+gpt2_gelu_rows_millions,0.2,M rows

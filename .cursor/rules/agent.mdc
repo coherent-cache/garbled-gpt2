@@ -1,7 +1,7 @@
 ---
-description: Execute only the steps pre‑vetted as **Easy/Low‑difficulty** in Ask Mode
+description: 
 globs: 
-alwaysApply: false
+alwaysApply: true
 ---
 # Agent Mode – Controlled Execution
 

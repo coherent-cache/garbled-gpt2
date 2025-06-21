@@ -1,0 +1,6 @@
+comparison_metric,theoretical_step6,empirical_step7,accuracy_factor
+circuit_rows,1.43e12,2.90e11,5x_overestimate
+garbling_time_hours,40,5.7,7x_overestimate  
+evaluation_time_hours,70,6.8,10x_overestimate
+memory_requirement_tb,unspecified,24.0,new_insight
+feasibility_verdict,infeasible,infeasible,confirmed

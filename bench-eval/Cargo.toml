@@ -1,0 +1,26 @@
+[package]
+name = "bench-eval"
+version = "0.1.0"
+edition = "2021"
+description = "Benchmark & instrumentation helpers for garbled GPT-2 project."
+
+[features]
+# Enable extra instrumentation helpers
+measure = []
+# (DepthInformer lives in the default feature set of fancy-garbling; keep empty list for now)
+
+[dependencies]
+anyhow = "1"
+# For CSV writing
+csv = "1"
+# Memory profiling
+peak_alloc = "0.2"
+# OT library (required by twopac)
+ocelot = { git = "https://github.com/GaloisInc/swanky.git", branch = "dev" }
+# Pull in GC ecosystem crates so helpers can use their utils if needed
+fancy-garbling = { git = "https://github.com/GaloisInc/swanky.git", branch = "dev" }
+scuttlebutt = { git = "https://github.com/GaloisInc/swanky.git", branch = "dev" }
+
+[[bin]]
+name = "nonlinear_gelu"
+path = "src/bin/nonlinear_gelu.rs" 

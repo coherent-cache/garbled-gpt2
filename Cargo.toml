@@ -29,4 +29,8 @@ path = "src/bin/garbler.rs"
 
 [[bin]]
 name = "evaluator"
-path = "src/bin/evaluator.rs" 
+path = "src/bin/evaluator.rs"
+
+[[bin]]
+name = "benchmark_scaling"
+path = "src/bin/benchmark_scaling.rs" 

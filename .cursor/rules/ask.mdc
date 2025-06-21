@@ -1,7 +1,7 @@
 ---
-description: Break down any requested feature or task into atomic steps and assess each step before code is written
+description: 
 globs: 
-alwaysApply: false
+alwaysApply: true
 ---
 # Ask Mode – Planning & Assessment
 

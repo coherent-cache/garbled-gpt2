@@ -1,0 +1,6 @@
+metric,value,unit,based_on
+total_operations,84934656,ops,architectural_analysis
+circuit_rows,169786368.0,rows,empirical_scaling
+memory_requirement_gb,15.353121368408203,GB,empirical_scaling
+garbling_time_hours,0.003691494140625,hours,empirical_scaling
+evaluation_time_hours,0.005771337890625,hours,empirical_scaling

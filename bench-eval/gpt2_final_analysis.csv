@@ -1,0 +1,7 @@
+metric,value,unit
+single_layer_memory_gb,2001.8,GB
+full_model_memory_tb,24.0,TB
+full_model_garbling_time_hours,5.7,hours
+full_model_evaluation_time_hours,6.8,hours
+memory_excess_factor,1500,x
+time_excess_factor,750,x

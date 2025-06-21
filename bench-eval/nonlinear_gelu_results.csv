@@ -1,0 +1,2 @@
+function,vector_length,depth,rows,garbling_ms,evaluation_ms
+gelu_polynomial,128,3,640,0,0
