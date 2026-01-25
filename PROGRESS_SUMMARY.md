@@ -2,6 +2,14 @@
 
 ## Major Achievements
 
+### ✅ Quantization Policy (int8/int4) + Accuracy Check
+
+- Added deterministic symmetric quantization (half-away-from-zero rounding).
+- Added accuracy check for GPT-2 block 0 Q projection.
+- Results ("The quick brown fox"):
+  - int8 MSE: 1.828863e-04, top-1 mismatch: 0
+  - int4 MSE: 6.537812e-02, top-1 mismatch: 0
+
 ### ✅ Steps 7-9 Complete: Corrected GPT-2 Feasibility Analysis
 
 This project has successfully completed a comprehensive feasibility analysis for implementing GPT-2 inference using garbled circuits, with critical corrections to previous miscalculations.

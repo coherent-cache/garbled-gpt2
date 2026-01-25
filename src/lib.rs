@@ -3,7 +3,16 @@ use ndarray::{s, Array1, Array2};
 use std::path::Path;
 
 pub mod csv_writer;
+pub mod garbled_session;
+pub mod gc_block;
+pub mod gc_gelu;
+pub mod gc_layernorm;
+pub mod gc_softmax;
 pub mod memory;
+pub mod private_attention;
+pub mod private_linear;
+pub mod private_lm_head;
+pub mod private_mlp;
 
 /// Linear layer implementation for both plaintext and garbled circuit evaluation
 /// Supports both 1D vector weights (legacy) and 2D matrix weights (transformer layers)
@@ -258,6 +267,75 @@ impl LinearLayer {
             .join(format!("block_{}_o.npy", block_id));
         Self::from_npy_weights_only(o_path)
             .map_err(|e| format!("Failed to load attention output projection: {}", e).into())
+    }
+
+    /// Validate GPT-2 block weight shapes for Q/K/V/O/FC1/FC2.
+    pub fn validate_block_weight_shapes<P: AsRef<Path>>(
+        weights_dir: P,
+        block_id: u32,
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        let base_path = weights_dir.as_ref();
+        let q_layer =
+            Self::from_npy_weights_only(base_path.join(format!("block_{}_q.npy", block_id)))?;
+        let k_layer =
+            Self::from_npy_weights_only(base_path.join(format!("block_{}_k.npy", block_id)))?;
+        let v_layer =
+            Self::from_npy_weights_only(base_path.join(format!("block_{}_v.npy", block_id)))?;
+        let o_layer =
+            Self::from_npy_weights_only(base_path.join(format!("block_{}_o.npy", block_id)))?;
+        let fc1_layer =
+            Self::from_npy_weights_only(base_path.join(format!("block_{}_fc1.npy", block_id)))?;
+        let fc2_layer =
+            Self::from_npy_weights_only(base_path.join(format!("block_{}_fc2.npy", block_id)))?;
+
+        let hidden = q_layer.input_size();
+        let ffn = fc1_layer.output_size();
+
+        for layer in [&q_layer, &k_layer, &v_layer, &o_layer] {
+            if layer.input_size() != hidden || layer.output_size() != hidden {
+                return Err(format!(
+                    "Attention projection shape mismatch: {}x{} (expected {}x{})",
+                    layer.input_size(),
+                    layer.output_size(),
+                    hidden,
+                    hidden
+                )
+                .into());
+            }
+            if !layer.is_bias_free() {
+                return Err("Attention projection should be bias-free".into());
+            }
+        }
+
+        if fc1_layer.input_size() != hidden {
+            return Err(format!(
+                "FC1 input size mismatch: {} (expected {})",
+                fc1_layer.input_size(),
+                hidden
+            )
+            .into());
+        }
+        if fc2_layer.output_size() != hidden {
+            return Err(format!(
+                "FC2 output size mismatch: {} (expected {})",
+                fc2_layer.output_size(),
+                hidden
+            )
+            .into());
+        }
+        if fc2_layer.input_size() != ffn {
+            return Err(format!(
+                "FC2 input size mismatch: {} (expected {})",
+                fc2_layer.input_size(),
+                ffn
+            )
+            .into());
+        }
+        if !fc1_layer.is_bias_free() || !fc2_layer.is_bias_free() {
+            return Err("FC1/FC2 should be bias-free".into());
+        }
+
+        Ok(())
     }
 
     /// Create bias-free random linear layer for Q/K/V testing
@@ -1077,6 +1155,20 @@ mod tests {
         } else {
             println!("⏩ Skipping attention projection loading test - weight files not found");
         }
+    }
+
+    #[test]
+    fn test_block_weight_shape_validation() {
+        let weights_dir = "weights/";
+        let block_id = 0;
+        let q_path = std::path::Path::new(weights_dir).join(format!("block_{}_q.npy", block_id));
+        if !q_path.exists() {
+            println!("⏩ Skipping block weight validation test - weight files not found");
+            return;
+        }
+
+        let result = LinearLayer::validate_block_weight_shapes(weights_dir, block_id);
+        assert!(result.is_ok());
     }
 
     #[test]
