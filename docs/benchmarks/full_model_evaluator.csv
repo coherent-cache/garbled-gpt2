@@ -1,2 +1,2 @@
-role,wall_time_ms,garble_time_ms,eval_time_ms,reveal_time_ms,bytes_sent,bytes_recv,total_bytes,initial_mem_mb,peak_mem_mb,final_mem_mb,mem_delta_mb,input_size,run_id,seed
-evaluator,154.752,,7.574,1.814,4198,199952,204150,0.09,0.09,0.09,0.00,2,1,42
+role,wall_time_ms,garble_time_ms,gc_eval_time_ms,reveal_time_ms,setup_ot_time_ms,end_to_end_ms,bytes_sent,bytes_recv,total_bytes,initial_mem_mb,peak_mem_mb,final_mem_mb,mem_delta_mb,peak_rss_mb,input_size,run_id,seed
+evaluator,205.872,,112.275,2.171,5.993,120.439,4198,199952,204150,0.09,0.09,0.09,0.00,8.72,2,1,42

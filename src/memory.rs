@@ -56,3 +56,22 @@ pub fn allocated_memory_mb() -> Result<f64, String> {
         stats::allocated::read().map_err(|e| format!("Failed to read allocated stats: {:?}", e))?;
     Ok(allocated as f64 / (1024.0 * 1024.0))
 }
+
+/// Get max RSS in MB using OS metrics.
+pub fn max_rss_mb() -> Result<f64, String> {
+    unsafe {
+        let mut usage: libc::rusage = std::mem::zeroed();
+        if libc::getrusage(libc::RUSAGE_SELF, &mut usage) != 0 {
+            return Err("Failed to read rusage".to_string());
+        }
+        let rss = usage.ru_maxrss as f64;
+        #[cfg(target_os = "macos")]
+        {
+            return Ok(rss / (1024.0 * 1024.0));
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            return Ok(rss / 1024.0);
+        }
+    }
+}

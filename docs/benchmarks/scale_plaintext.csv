@@ -1,0 +1,4 @@
+run_id,wall_time_ms,peak_mem_mb,mode,num_blocks,hidden_dim,mlp_dim,vocab_dim,bits
+1,3.527,32.69,block,1,32,128,32,8
+1,7.512,32.62,block,1,64,256,32,8
+1,26.803,34.42,block,1,128,512,32,8

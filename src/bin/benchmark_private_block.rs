@@ -14,7 +14,7 @@ use scuttlebutt::{AesRng, Channel, TrackChannel};
 use garbled_gpt2::csv_writer::{BenchmarkResult, CsvWriter};
 use garbled_gpt2::garbled_session::{crt_encode_values, crt_reveal_values};
 use garbled_gpt2::gc_block::{block_gc, block_plaintext_mod};
-use garbled_gpt2::memory::MemoryTracker;
+use garbled_gpt2::memory::{self, MemoryTracker};
 use garbled_gpt2::private_linear::{encode_weight_matrix, receive_weight_matrix};
 use garbled_gpt2::{from_mod_q, to_mod_q};
 
@@ -127,11 +127,13 @@ fn main() -> Result<()> {
                 )?;
 
                 let garble_start = Instant::now();
+                let setup_start = Instant::now();
                 let input_bundles = crt_encode_values(&mut garbler, &input_vals, modulus)?;
                 let qkv_bundles = encode_weight_matrix(&mut garbler, &qkv_weights, modulus)?;
                 let o_bundles = encode_weight_matrix(&mut garbler, &o_weights, modulus)?;
                 let fc1_bundles = encode_weight_matrix(&mut garbler, &fc1_weights, modulus)?;
                 let fc2_bundles = encode_weight_matrix(&mut garbler, &fc2_weights, modulus)?;
+                let setup_time = setup_start.elapsed();
 
                 let eval_start = Instant::now();
                 let outputs = block_gc(
@@ -152,6 +154,7 @@ fn main() -> Result<()> {
                 let reveal_time = reveal_start.elapsed();
                 let garble_time = garble_start.elapsed();
                 let wall_time = wall_start.elapsed();
+                let end_to_end = setup_time + eval_time + reveal_time;
 
                 let peak_mem_mb = memory_tracker
                     .peak_allocated_mb()
@@ -159,17 +162,21 @@ fn main() -> Result<()> {
                 let final_mem_mb = memory_tracker
                     .current_allocated_mb()
                     .map_err(anyhow::Error::msg)?;
+                let peak_rss_mb = memory::max_rss_mb().map_err(anyhow::Error::msg)?;
 
                 let result = BenchmarkResult::new_garbler(
                     wall_time,
                     garble_time,
+                    setup_time,
                     eval_time,
                     reveal_time,
+                    end_to_end,
                     track_channel.kilobytes_written() * 1024.0,
                     track_channel.kilobytes_read() * 1024.0,
                     initial_mem_mb,
                     peak_mem_mb,
                     final_mem_mb,
+                    peak_rss_mb,
                     input_vals.len(),
                     run_id,
                     seed,
@@ -197,12 +204,14 @@ fn main() -> Result<()> {
                     AesRng::new(),
                 )?;
 
+                let setup_start = Instant::now();
                 let input_bundles = evaluator.crt_receive_many(hidden, modulus)?;
                 let qkv_bundles =
                     receive_weight_matrix(&mut evaluator, hidden, 3 * hidden, modulus)?;
                 let o_bundles = receive_weight_matrix(&mut evaluator, hidden, hidden, modulus)?;
                 let fc1_bundles = receive_weight_matrix(&mut evaluator, hidden, mlp_dim, modulus)?;
                 let fc2_bundles = receive_weight_matrix(&mut evaluator, mlp_dim, hidden, modulus)?;
+                let setup_time = setup_start.elapsed();
 
                 let eval_start = Instant::now();
                 let outputs = block_gc(
@@ -220,6 +229,7 @@ fn main() -> Result<()> {
                 let revealed = crt_reveal_values(&mut evaluator, &outputs, modulus)?;
                 let reveal_time = reveal_start.elapsed();
                 let wall_time = wall_start.elapsed();
+                let end_to_end = setup_time + eval_time + reveal_time;
 
                 let peak_mem_mb = memory_tracker
                     .peak_allocated_mb()
@@ -227,17 +237,21 @@ fn main() -> Result<()> {
                 let final_mem_mb = memory_tracker
                     .current_allocated_mb()
                     .map_err(anyhow::Error::msg)?;
+                let peak_rss_mb = memory::max_rss_mb().map_err(anyhow::Error::msg)?;
 
                 let result = BenchmarkResult::new_evaluator(
                     wall_time,
                     eval_time,
+                    setup_time,
                     eval_time,
                     reveal_time,
+                    end_to_end,
                     track_channel.kilobytes_written() * 1024.0,
                     track_channel.kilobytes_read() * 1024.0,
                     initial_mem_mb,
                     peak_mem_mb,
                     final_mem_mb,
+                    peak_rss_mb,
                     hidden,
                     run_id,
                     seed,

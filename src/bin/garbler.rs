@@ -21,7 +21,7 @@ use scuttlebutt::{AesRng, Channel, TrackChannel};
 
 use garbled_gpt2::{
     csv_writer::{BenchmarkResult, CsvWriter},
-    memory::MemoryTracker,
+    memory::{self, MemoryTracker},
     to_mod_q, LinearLayer,
 };
 
@@ -215,6 +215,7 @@ fn run_linear_layer_demo(
 
     println!("[garbler] encoded {} input values", input_bundles.len());
 
+    let setup_time = garble_start.elapsed();
     let eval_start = Instant::now();
     let gc_result_bundle = layer
         .eval_garbled_scalar(&mut garbler, &input_bundles, modulus)
@@ -228,6 +229,7 @@ fn run_linear_layer_demo(
 
     println!("[garbler] garbled circuit evaluation and reveal completed");
     let garble_time = garble_start.elapsed();
+    let end_to_end = setup_time + eval_time + reveal_time;
 
     println!("[garbler] GC evaluation took {:?}", eval_time);
     println!(
@@ -243,6 +245,8 @@ fn run_linear_layer_demo(
     let final_mem_mb = memory_tracker
         .current_allocated_mb()
         .map_err(|e| anyhow::anyhow!("Failed to read final memory: {}", e))?;
+    let peak_rss_mb =
+        memory::max_rss_mb().map_err(|e| anyhow::anyhow!("Failed to read peak RSS: {}", e))?;
 
     println!(
         "[garbler] wall_time={:?} garble_time={:?} eval_time={:?} reveal_time={:?}",
@@ -266,13 +270,16 @@ fn run_linear_layer_demo(
         let result = BenchmarkResult::new_garbler(
             wall_time,
             garble_time,
+            setup_time,
             eval_time,
             reveal_time,
+            end_to_end,
             track_channel.kilobytes_written() * 1024.0,
             track_channel.kilobytes_read() * 1024.0,
             initial_mem_mb,
             peak_mem_mb,
             final_mem_mb,
+            peak_rss_mb,
             input_size,
             run_id,
             seed,
@@ -423,6 +430,7 @@ fn run_single_projection_gc(
     let final_mem_mb = memory_tracker
         .current_allocated_mb()
         .unwrap_or(initial_mem_mb);
+    let peak_rss_mb = memory::max_rss_mb().unwrap_or(0.0);
 
     println!(
         "[garbler] wall_time={:?} garble_time={:?} eval_time={:?} reveal_time={:?}",
@@ -446,13 +454,16 @@ fn run_single_projection_gc(
         let result = BenchmarkResult::new_garbler(
             wall_time,
             garble_time,
+            setup_time,
             eval_time,
             reveal_time,
+            end_to_end,
             track_channel.kilobytes_written() * 1024.0,
             track_channel.kilobytes_read() * 1024.0,
             initial_mem_mb,
             peak_mem_mb,
             final_mem_mb,
+            peak_rss_mb,
             input_data.len(),
             run_id,
             seed,

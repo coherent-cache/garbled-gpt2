@@ -108,6 +108,50 @@ Softmax: GC-friendly approximation implemented in GC and plaintext.
 2) Performance summary (GC vs plaintext, comm, memory). (done)
 3) Recommendation on quantization choice. (done)
 
+## Phase 8: Quantized Plaintext Baseline (GC-comparable)
+1) Plaintext benchmark using quantized weights (int8 only) with minimal GC-specific
+   approximations.
+   - Prefer exact softmax/GELU/LayerNorm where feasible; avoid GC-only polynomials.
+   - Output: CSV metrics for block + full model on synthetic sizes.
+   - Test: outputs stable across runs with fixed seeds.
+   (done)
+
+## Phase 9: GC vs Plaintext Overhead Report
+1) Compute GC/Plaintext ratios for latency, memory, and communication.
+   - Output: `docs/performance_summary.md` updated with slowdown factors.
+   - Output: `docs/performance_overhead.csv` for plotting.
+   (done)
+2) Update GC benchmarks to report RSS and OT/setup time explicitly.
+   - End-to-end time must include setup + eval + reveal.
+   - Use RSS for cross-language memory comparisons.
+   (done)
+3) Fix timing attribution issues from review.
+   - Define setup/end-to-end in projection demo path to avoid build break.
+   - Ensure gc_eval_time covers all GC computation and setup_ot_time excludes it.
+   (done)
+
+## Phase 10: Scaling Study (GPT-2-like sizes)
+1) Run GC + plaintext at increasing sizes (hidden 128/256/384/512, mlp=4x, vocab proxy).
+   - Partial: hidden 32/64/128 block benchmarks complete; 256+ pending.
+2) Plot scaling curves (latency, comm, memory) and extrapolate to GPT-2 small.
+   - Partial: plots generated for hidden 32/64.
+
+## Phase 11: End-to-End GPT-2 Small (Real Weights)
+1) Plaintext GPT-2 small float baseline (PyTorch).
+2) Plaintext GPT-2 small int8 baseline (same quantization policy as GC).
+3) GC pipeline with real GPT-2 weights (allow imperfect approximations where needed).
+   - Output: end-to-end latency, comm, memory vs plaintext baselines.
+   - Partial: plaintext float/int8 complete; GC run timed out on 1 block + vocab 128.
+   - Block-only GC (1 block, no LM head): hidden 128 completed (~3.67 minutes), hidden 768 completed (~15.96 hours).
+   - Block-only GC (hidden 128) multi-block baselines complete (2/4 blocks).
+   (in progress)
+
+## Phase 12: Final Report + Plots
+1) Consolidated report: accuracy vs overhead tradeoffs.
+2) Graphs: latency/comm/memory vs size, and end-to-end comparisons.
+3) Final recommendation on privacy tradeoff viability for GPT-2 small.
+   (done)
+
 ## Verification Policy
 - Every GC stage must match the plaintext quantized reference outputs.
 - Use fixed inputs and seed for reproducibility.

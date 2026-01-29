@@ -21,7 +21,7 @@ use scuttlebutt::{AesRng, Channel, TrackChannel};
 use garbled_gpt2::{
     csv_writer::{BenchmarkResult, CsvWriter},
     from_mod_q,
-    memory::MemoryTracker,
+    memory::{self, MemoryTracker},
     LinearLayer,
 };
 
@@ -173,6 +173,7 @@ fn participate_in_linear_layer_demo(
 
     // Receive the encoded inputs from the garbler
     let input_bundles = evaluator.crt_receive_many(input_len, modulus)?;
+    let setup_time = eval_start.elapsed();
     println!(
         "[evaluator] received {} encoded input values",
         input_bundles.len()
@@ -195,6 +196,7 @@ fn participate_in_linear_layer_demo(
 
     let eval_time = eval_start.elapsed();
     let wall_time = wall_start.elapsed();
+    let end_to_end = setup_time + gc_eval_time + reveal_time;
 
     println!("[evaluator] ✅ Milestone 3 validated!");
     println!("[evaluator] Garbled circuit result (revealed): {}", result);
@@ -207,6 +209,8 @@ fn participate_in_linear_layer_demo(
     let final_mem_mb = memory_tracker
         .current_allocated_mb()
         .map_err(|e| anyhow::anyhow!("Failed to read final memory: {}", e))?;
+    let peak_rss_mb =
+        memory::max_rss_mb().map_err(|e| anyhow::anyhow!("Failed to read peak RSS: {}", e))?;
 
     println!(
         "[evaluator] wall_time={:?} eval_time={:?} gc_eval_time={:?} reveal_time={:?}",
@@ -230,13 +234,16 @@ fn participate_in_linear_layer_demo(
         let result = BenchmarkResult::new_evaluator(
             wall_time,
             eval_time,
+            setup_time,
             gc_eval_time,
             reveal_time,
+            end_to_end,
             track_channel.kilobytes_written() * 1024.0,
             track_channel.kilobytes_read() * 1024.0,
             initial_mem_mb,
             peak_mem_mb,
             final_mem_mb,
+            peak_rss_mb,
             input_len,
             run_id,
             seed,

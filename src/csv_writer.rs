@@ -9,8 +9,10 @@ pub struct BenchmarkResult {
     pub role: String,                // "garbler" or "evaluator"
     pub wall_time_ms: f64,           // Wall clock time in milliseconds
     pub garble_time_ms: Option<f64>, // Garble time in ms (garbler only)
-    pub eval_time_ms: f64,           // Evaluation time in ms
+    pub gc_eval_time_ms: f64,        // GC evaluation time in ms
     pub reveal_time_ms: f64,         // Reveal time in ms
+    pub setup_ot_time_ms: f64,       // Setup/OT time in ms
+    pub end_to_end_ms: f64,          // End-to-end time (setup+eval+reveal)
     pub bytes_sent: f64,             // Bytes sent to network
     pub bytes_recv: f64,             // Bytes received from network
     pub total_bytes: f64,            // Total communication bytes
@@ -18,6 +20,7 @@ pub struct BenchmarkResult {
     pub peak_mem_mb: f64,            // Peak memory in MB
     pub final_mem_mb: f64,           // Final memory in MB
     pub mem_delta_mb: f64,           // Memory delta in MB
+    pub peak_rss_mb: f64,            // Peak RSS in MB
     pub input_size: usize,           // Size of input vector
     pub run_id: u32,                 // Run number
     pub seed: u64,                   // Random seed
@@ -28,13 +31,16 @@ impl BenchmarkResult {
     pub fn new_garbler(
         wall_time: Duration,
         garble_time: Duration,
-        eval_time: Duration,
+        setup_ot_time: Duration,
+        gc_eval_time: Duration,
         reveal_time: Duration,
+        end_to_end: Duration,
         bytes_sent: f64,
         bytes_recv: f64,
         initial_mem_mb: f64,
         peak_mem_mb: f64,
         final_mem_mb: f64,
+        peak_rss_mb: f64,
         input_size: usize,
         run_id: u32,
         seed: u64,
@@ -43,8 +49,10 @@ impl BenchmarkResult {
             role: "garbler".to_string(),
             wall_time_ms: wall_time.as_secs_f64() * 1000.0,
             garble_time_ms: Some(garble_time.as_secs_f64() * 1000.0),
-            eval_time_ms: eval_time.as_secs_f64() * 1000.0,
+            gc_eval_time_ms: gc_eval_time.as_secs_f64() * 1000.0,
             reveal_time_ms: reveal_time.as_secs_f64() * 1000.0,
+            setup_ot_time_ms: setup_ot_time.as_secs_f64() * 1000.0,
+            end_to_end_ms: end_to_end.as_secs_f64() * 1000.0,
             bytes_sent,
             bytes_recv,
             total_bytes: bytes_sent + bytes_recv,
@@ -52,6 +60,7 @@ impl BenchmarkResult {
             peak_mem_mb,
             final_mem_mb,
             mem_delta_mb: final_mem_mb - initial_mem_mb,
+            peak_rss_mb,
             input_size,
             run_id,
             seed,
@@ -62,13 +71,16 @@ impl BenchmarkResult {
     pub fn new_evaluator(
         wall_time: Duration,
         _eval_time: Duration,
+        setup_ot_time: Duration,
         gc_eval_time: Duration,
         reveal_time: Duration,
+        end_to_end: Duration,
         bytes_sent: f64,
         bytes_recv: f64,
         initial_mem_mb: f64,
         peak_mem_mb: f64,
         final_mem_mb: f64,
+        peak_rss_mb: f64,
         input_size: usize,
         run_id: u32,
         seed: u64,
@@ -77,8 +89,10 @@ impl BenchmarkResult {
             role: "evaluator".to_string(),
             wall_time_ms: wall_time.as_secs_f64() * 1000.0,
             garble_time_ms: None, // Not applicable for evaluator
-            eval_time_ms: gc_eval_time.as_secs_f64() * 1000.0,
+            gc_eval_time_ms: gc_eval_time.as_secs_f64() * 1000.0,
             reveal_time_ms: reveal_time.as_secs_f64() * 1000.0,
+            setup_ot_time_ms: setup_ot_time.as_secs_f64() * 1000.0,
+            end_to_end_ms: end_to_end.as_secs_f64() * 1000.0,
             bytes_sent,
             bytes_recv,
             total_bytes: bytes_sent + bytes_recv,
@@ -86,6 +100,7 @@ impl BenchmarkResult {
             peak_mem_mb,
             final_mem_mb,
             mem_delta_mb: final_mem_mb - initial_mem_mb,
+            peak_rss_mb,
             input_size,
             run_id,
             seed,
@@ -112,7 +127,7 @@ impl CsvWriter {
                 .write(true)
                 .open(&self.path)?;
 
-            writeln!(file, "role,wall_time_ms,garble_time_ms,eval_time_ms,reveal_time_ms,bytes_sent,bytes_recv,total_bytes,initial_mem_mb,peak_mem_mb,final_mem_mb,mem_delta_mb,input_size,run_id,seed")?;
+            writeln!(file, "role,wall_time_ms,garble_time_ms,gc_eval_time_ms,reveal_time_ms,setup_ot_time_ms,end_to_end_ms,bytes_sent,bytes_recv,total_bytes,initial_mem_mb,peak_mem_mb,final_mem_mb,mem_delta_mb,peak_rss_mb,input_size,run_id,seed")?;
         }
         Ok(())
     }
@@ -131,12 +146,14 @@ impl CsvWriter {
 
         writeln!(
             file,
-            "{},{:.3},{},{:.3},{:.3},{:.0},{:.0},{:.0},{:.2},{:.2},{:.2},{:.2},{},{},{}",
+            "{},{:.3},{},{:.3},{:.3},{:.3},{:.3},{:.0},{:.0},{:.0},{:.2},{:.2},{:.2},{:.2},{:.2},{},{},{}",
             result.role,
             result.wall_time_ms,
             garble_time_str,
-            result.eval_time_ms,
+            result.gc_eval_time_ms,
             result.reveal_time_ms,
+            result.setup_ot_time_ms,
+            result.end_to_end_ms,
             result.bytes_sent,
             result.bytes_recv,
             result.total_bytes,
@@ -144,6 +161,7 @@ impl CsvWriter {
             result.peak_mem_mb,
             result.final_mem_mb,
             result.mem_delta_mb,
+            result.peak_rss_mb,
             result.input_size,
             result.run_id,
             result.seed

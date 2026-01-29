@@ -3,7 +3,7 @@ use clap::Parser;
 use ndarray::Array2;
 use std::os::unix::net::UnixStream;
 use std::thread;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use fancy_garbling::twopac::semihonest::{Evaluator, Garbler};
 use fancy_garbling::util as numbers;
@@ -14,7 +14,7 @@ use scuttlebutt::{AesRng, Channel, TrackChannel};
 use garbled_gpt2::csv_writer::{BenchmarkResult, CsvWriter};
 use garbled_gpt2::garbled_session::{crt_encode_values, crt_reveal_values};
 use garbled_gpt2::gc_block::block_plaintext_mod;
-use garbled_gpt2::memory::MemoryTracker;
+use garbled_gpt2::memory::{self, MemoryTracker};
 use garbled_gpt2::private_linear::{encode_weight_matrix, receive_weight_matrix};
 use garbled_gpt2::private_lm_head::lm_head_private;
 use garbled_gpt2::to_mod_q;
@@ -140,16 +140,43 @@ fn main() -> Result<()> {
                 )?;
 
                 let garble_start = Instant::now();
-                let mut activations = crt_encode_values(&mut garbler, &input_vals, modulus)?;
+                let mut setup_time = Duration::ZERO;
+                let mut gc_eval_time = Duration::ZERO;
+                let mut activations = {
+                    let setup_start = Instant::now();
+                    let bundles = crt_encode_values(&mut garbler, &input_vals, modulus)?;
+                    setup_time += setup_start.elapsed();
+                    bundles
+                };
                 for block_idx in 0..qkv_weights.len() {
-                    let qkv_bundles =
-                        encode_weight_matrix(&mut garbler, &qkv_weights[block_idx], modulus)?;
-                    let o_bundles =
-                        encode_weight_matrix(&mut garbler, &o_weights[block_idx], modulus)?;
-                    let fc1_bundles =
-                        encode_weight_matrix(&mut garbler, &fc1_weights[block_idx], modulus)?;
-                    let fc2_bundles =
-                        encode_weight_matrix(&mut garbler, &fc2_weights[block_idx], modulus)?;
+                    let qkv_bundles = {
+                        let setup_start = Instant::now();
+                        let bundles =
+                            encode_weight_matrix(&mut garbler, &qkv_weights[block_idx], modulus)?;
+                        setup_time += setup_start.elapsed();
+                        bundles
+                    };
+                    let o_bundles = {
+                        let setup_start = Instant::now();
+                        let bundles =
+                            encode_weight_matrix(&mut garbler, &o_weights[block_idx], modulus)?;
+                        setup_time += setup_start.elapsed();
+                        bundles
+                    };
+                    let fc1_bundles = {
+                        let setup_start = Instant::now();
+                        let bundles =
+                            encode_weight_matrix(&mut garbler, &fc1_weights[block_idx], modulus)?;
+                        setup_time += setup_start.elapsed();
+                        bundles
+                    };
+                    let fc2_bundles = {
+                        let setup_start = Instant::now();
+                        let bundles =
+                            encode_weight_matrix(&mut garbler, &fc2_weights[block_idx], modulus)?;
+                        setup_time += setup_start.elapsed();
+                        bundles
+                    };
 
                     let eval_start = Instant::now();
                     activations = block_gc(
@@ -161,7 +188,8 @@ fn main() -> Result<()> {
                         &fc2_bundles,
                         modulus,
                     )?;
-                    let _ = eval_start.elapsed();
+                    let eval_time = eval_start.elapsed();
+                    gc_eval_time += eval_time;
                 }
 
                 let lm_head_bundles =
@@ -170,6 +198,7 @@ fn main() -> Result<()> {
                 let logits =
                     lm_head_private(&mut garbler, &activations, &lm_head_bundles, modulus)?;
                 let eval_time = eval_start.elapsed();
+                gc_eval_time += eval_time;
 
                 let reveal_start = Instant::now();
                 for bundle in &logits {
@@ -178,6 +207,7 @@ fn main() -> Result<()> {
                 let reveal_time = reveal_start.elapsed();
                 let garble_time = garble_start.elapsed();
                 let wall_time = wall_start.elapsed();
+                let end_to_end = setup_time + gc_eval_time + reveal_time;
 
                 let peak_mem_mb = memory_tracker
                     .peak_allocated_mb()
@@ -185,17 +215,21 @@ fn main() -> Result<()> {
                 let final_mem_mb = memory_tracker
                     .current_allocated_mb()
                     .map_err(anyhow::Error::msg)?;
+                let peak_rss_mb = memory::max_rss_mb().map_err(anyhow::Error::msg)?;
 
                 let result = BenchmarkResult::new_garbler(
                     wall_time,
                     garble_time,
-                    eval_time,
+                    setup_time,
+                    gc_eval_time,
                     reveal_time,
+                    end_to_end,
                     track_channel.kilobytes_written() * 1024.0,
                     track_channel.kilobytes_read() * 1024.0,
                     initial_mem_mb,
                     peak_mem_mb,
                     final_mem_mb,
+                    peak_rss_mb,
                     input_vals.len(),
                     run_id,
                     seed,
@@ -225,15 +259,44 @@ fn main() -> Result<()> {
                     AesRng::new(),
                 )?;
 
-                let mut activations = evaluator.crt_receive_many(hidden, modulus)?;
+                let mut setup_time = Duration::ZERO;
+                let mut gc_eval_time = Duration::ZERO;
+                let mut activations = {
+                    let setup_start = Instant::now();
+                    let bundles = evaluator.crt_receive_many(hidden, modulus)?;
+                    setup_time += setup_start.elapsed();
+                    bundles
+                };
                 for _ in 0..num_blocks {
-                    let qkv_bundles =
-                        receive_weight_matrix(&mut evaluator, hidden, 3 * hidden, modulus)?;
-                    let o_bundles = receive_weight_matrix(&mut evaluator, hidden, hidden, modulus)?;
-                    let fc1_bundles =
-                        receive_weight_matrix(&mut evaluator, hidden, mlp_dim, modulus)?;
-                    let fc2_bundles =
-                        receive_weight_matrix(&mut evaluator, mlp_dim, hidden, modulus)?;
+                    let qkv_bundles = {
+                        let setup_start = Instant::now();
+                        let bundles =
+                            receive_weight_matrix(&mut evaluator, hidden, 3 * hidden, modulus)?;
+                        setup_time += setup_start.elapsed();
+                        bundles
+                    };
+                    let o_bundles = {
+                        let setup_start = Instant::now();
+                        let bundles =
+                            receive_weight_matrix(&mut evaluator, hidden, hidden, modulus)?;
+                        setup_time += setup_start.elapsed();
+                        bundles
+                    };
+                    let fc1_bundles = {
+                        let setup_start = Instant::now();
+                        let bundles =
+                            receive_weight_matrix(&mut evaluator, hidden, mlp_dim, modulus)?;
+                        setup_time += setup_start.elapsed();
+                        bundles
+                    };
+                    let fc2_bundles = {
+                        let setup_start = Instant::now();
+                        let bundles =
+                            receive_weight_matrix(&mut evaluator, mlp_dim, hidden, modulus)?;
+                        setup_time += setup_start.elapsed();
+                        bundles
+                    };
+                    let eval_start = Instant::now();
                     activations = block_gc(
                         &mut evaluator,
                         &activations,
@@ -243,19 +306,27 @@ fn main() -> Result<()> {
                         &fc2_bundles,
                         modulus,
                     )?;
+                    let eval_time = eval_start.elapsed();
+                    gc_eval_time += eval_time;
                 }
-
-                let lm_head_bundles =
-                    receive_weight_matrix(&mut evaluator, hidden, vocab_dim, modulus)?;
+                let lm_head_bundles = {
+                    let setup_start = Instant::now();
+                    let bundles =
+                        receive_weight_matrix(&mut evaluator, hidden, vocab_dim, modulus)?;
+                    setup_time += setup_start.elapsed();
+                    bundles
+                };
                 let eval_start = Instant::now();
                 let logits =
                     lm_head_private(&mut evaluator, &activations, &lm_head_bundles, modulus)?;
                 let eval_time = eval_start.elapsed();
+                gc_eval_time += eval_time;
 
                 let reveal_start = Instant::now();
                 let revealed = crt_reveal_values(&mut evaluator, &logits, modulus)?;
                 let reveal_time = reveal_start.elapsed();
                 let wall_time = wall_start.elapsed();
+                let end_to_end = setup_time + gc_eval_time + reveal_time;
 
                 let peak_mem_mb = memory_tracker
                     .peak_allocated_mb()
@@ -263,17 +334,21 @@ fn main() -> Result<()> {
                 let final_mem_mb = memory_tracker
                     .current_allocated_mb()
                     .map_err(anyhow::Error::msg)?;
+                let peak_rss_mb = memory::max_rss_mb().map_err(anyhow::Error::msg)?;
 
                 let result = BenchmarkResult::new_evaluator(
                     wall_time,
-                    eval_time,
-                    eval_time,
+                    gc_eval_time,
+                    setup_time,
+                    gc_eval_time,
                     reveal_time,
+                    end_to_end,
                     track_channel.kilobytes_written() * 1024.0,
                     track_channel.kilobytes_read() * 1024.0,
                     initial_mem_mb,
                     peak_mem_mb,
                     final_mem_mb,
+                    peak_rss_mb,
                     hidden,
                     run_id,
                     seed,
