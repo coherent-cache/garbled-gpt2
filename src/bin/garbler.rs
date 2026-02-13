@@ -398,6 +398,8 @@ fn run_single_projection_gc(
 
     println!("[garbler] encoded {} input values", input_bundles.len());
 
+    let setup_time = garble_start.elapsed();
+
     // Load just the Q projection for this demo
     let q_layer = LinearLayer::from_npy_weights_only(format!("weights/block_{}_q.npy", block_id))
         .map_err(|e| anyhow::anyhow!("Failed to load Q projection: {}", e))?;
@@ -420,6 +422,7 @@ fn run_single_projection_gc(
         projection_name
     );
     let garble_time = garble_start.elapsed();
+    let end_to_end = setup_time + eval_time + reveal_time;
 
     println!("[garbler] GC evaluation took {:?}", eval_time);
 
